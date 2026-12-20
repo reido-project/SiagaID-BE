@@ -7,14 +7,86 @@ datasource db {
   provider = "mysql"
 }
 
-model userModel {
-  id          Int      @id @default(autoincrement()) @db.UnsignedInt
-  username    String   @unique(map: "uq_users_username") @db.VarChar(100)
-  profileName String   @map("profile_name") @db.VarChar(100)
-  email       String   @unique(map: "uq_users_email") @db.VarChar(255)
-  password    String   @db.VarChar(255)
-  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
-  updatedAt   DateTime @default(now()) @map("updated_at") @db.DateTime(3)
+enum FacilityCategory {
+  Damkar
+  Polisi
+  Faskes
 
-  @@map("users")
+  @@map("facility_category")
+}
+
+enum ContactType {
+  Telepon
+  Whatsapp
+
+  @@map("contact_type")
+}
+
+enum ContactPrice {
+  Berbayar
+  Gratis
+
+  @@map("contact_price")
+}
+
+model City {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  slug      String    @unique
+  createdAt DateTime? @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+
+  districts District[]
+
+  @@map("cities")
+}
+
+model District {
+  id        Int       @id @default(autoincrement())
+  name      String
+  slug      String
+  cityId    Int       @map("city_id")
+  createdAt DateTime? @default(now()) @map("created_at")
+  updatedAt DateTime? @updatedAt @map("updated_at")
+
+  city       City       @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  facilities Facility[]
+
+  @@unique([cityId, slug])
+  @@index([cityId])
+  @@map("districts")
+}
+
+model Facility {
+  id         Int              @id @default(autoincrement())
+  category   FacilityCategory
+  name       String
+  districtId Int              @map("district_id")
+  address    String
+  latitude   Float
+  longitude  Float
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+
+  district District  @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  contacts Contact[]
+
+  @@index([districtId])
+  @@index([category])
+  @@index([latitude, longitude])
+  @@map("facilities")
+}
+
+model Contact {
+  id           Int          @id @default(autoincrement())
+  type         ContactType
+  price        ContactPrice
+  contact      String
+  lastVerified DateTime?    @map("last_verified")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+
+  facilities Facility[]
+
+  @@map("contacts")
 }
