@@ -1,0 +1,42 @@
+# --- External ---
+external/nodejs/node_modules/
+external/nodejs/dist/
+external/nodejs/.cache/
+
+# --- Go / Fiber API ---
+bin/
+/api/vendor/
+*.exe
+*.exe~
+*.txt
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go.work
+
+# --- Environment & Secrets ---
+.env
+.env.local
+.env.*.local
+
+# --- Generated Files ---
+log/
+logs/
+
+# --- IDEs & Editors ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- OS Generated Files ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
