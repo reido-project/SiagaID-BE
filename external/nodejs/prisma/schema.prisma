@@ -4,35 +4,33 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
+
+// ─── Enums ───────────────────────────────────────────────
 
 enum FacilityCategory {
   Damkar
   Polisi
   Faskes
-
-  @@map("facility_category")
 }
 
 enum ContactType {
   Telepon
   Whatsapp
-
-  @@map("contact_type")
 }
 
 enum ContactPrice {
   Berbayar
   Gratis
-
-  @@map("contact_price")
 }
+
+// ─── Models ──────────────────────────────────────────────
 
 model City {
   id        Int       @id @default(autoincrement())
-  name      String    @unique
-  slug      String    @unique
+  name      String    @unique @db.VarChar(100)
+  slug      String    @unique @db.VarChar(100)
   createdAt DateTime? @default(now()) @map("created_at")
   updatedAt DateTime? @updatedAt @map("updated_at")
 
@@ -43,8 +41,8 @@ model City {
 
 model District {
   id        Int       @id @default(autoincrement())
-  name      String
-  slug      String
+  name      String    @db.VarChar(100)
+  slug      String    @db.VarChar(100)
   cityId    Int       @map("city_id")
   createdAt DateTime? @default(now()) @map("created_at")
   updatedAt DateTime? @updatedAt @map("updated_at")
@@ -60,9 +58,9 @@ model District {
 model Facility {
   id         Int              @id @default(autoincrement())
   category   FacilityCategory
-  name       String
+  name       String           @db.VarChar(255)
   districtId Int              @map("district_id")
-  address    String
+  address    String           @db.VarChar(255)
   latitude   Float
   longitude  Float
   createdAt  DateTime         @default(now()) @map("created_at")
@@ -73,7 +71,6 @@ model Facility {
 
   @@index([districtId])
   @@index([category])
-  @@index([latitude, longitude])
   @@map("facilities")
 }
 
@@ -81,7 +78,7 @@ model Contact {
   id           Int          @id @default(autoincrement())
   type         ContactType
   price        ContactPrice
-  contact      String
+  contact      String       @db.VarChar(20)
   lastVerified DateTime?    @map("last_verified")
   createdAt    DateTime     @default(now()) @map("created_at")
   updatedAt    DateTime     @updatedAt @map("updated_at")

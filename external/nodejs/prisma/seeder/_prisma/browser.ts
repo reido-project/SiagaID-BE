@@ -18,7 +18,22 @@ export { Prisma }
 export * as $Enums from './enums.ts'
 export * from './enums.ts';
 /**
- * Model User
+ * Model City
  * 
  */
-export type User = Prisma.UserModel
+export type City = Prisma.CityModel
+/**
+ * Model District
+ * 
+ */
+export type District = Prisma.DistrictModel
+/**
+ * Model Facility
+ * 
+ */
+export type Facility = Prisma.FacilityModel
+/**
+ * Model Contact
+ * 
+ */
+export type Contact = Prisma.ContactModel

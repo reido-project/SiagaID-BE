@@ -9,7 +9,26 @@
 * 🟢 You can import this file directly.
 */
 
+export const FacilityCategory = {
+  Damkar: 'Damkar',
+  Polisi: 'Polisi',
+  Faskes: 'Faskes'
+} as const
+
+export type FacilityCategory = (typeof FacilityCategory)[keyof typeof FacilityCategory]
 
 
-// This file is empty because there are no enums in the schema.
-export {}
+export const ContactType = {
+  Telepon: 'Telepon',
+  Whatsapp: 'Whatsapp'
+} as const
+
+export type ContactType = (typeof ContactType)[keyof typeof ContactType]
+
+
+export const ContactPrice = {
+  Berbayar: 'Berbayar',
+  Gratis: 'Gratis'
+} as const
+
+export type ContactPrice = (typeof ContactPrice)[keyof typeof ContactPrice]

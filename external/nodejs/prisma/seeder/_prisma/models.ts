@@ -8,5 +8,8 @@
  *
  * 🟢 You can import this file directly.
  */
-export type * from './models/User.ts'
+export type * from './models/City.ts'
+export type * from './models/District.ts'
+export type * from './models/Facility.ts'
+export type * from './models/Contact.ts'
 export type * from './commonInputTypes.ts'

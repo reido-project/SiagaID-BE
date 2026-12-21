@@ -7,7 +7,11 @@ export const prisma = new PrismaClient({ adapter: getPrismaAdapter() as any });
 async function main() {
     console.log("🌱 Starting database seed...\n");
 
-    await seed.users(prisma);
+    // Urutan penting: city -> district -> contact -> facility (foreign key)
+    await seed.cities(prisma);
+    await seed.districts(prisma);
+    await seed.contacts(prisma);
+    await seed.facilities(prisma);
 }
 
 main()
