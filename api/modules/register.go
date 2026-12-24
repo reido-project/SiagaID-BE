@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"api/modules/assistant"
 	"api/modules/auth"
 	"api/modules/facilities"
 
@@ -11,4 +12,5 @@ import (
 func Register(app *fiber.App, db *goqu.Database) {
 	auth.Register(app, db)
 	facilities.Register(app, db)
+	assistant.Register(app, db)
 }
