@@ -1,55 +1,47 @@
 package assistant
 
-import (
-	"encoding/json"
-
-	"api/modules/facilities"
-)
+import "api/modules/facilities"
 
 const (
 	toolNearby    = "cari_terdekat"
 	toolSearch    = "cari_fasilitas"
-	toolDetail    = "detail_fasilitas"
-	toolDistricts = "daftar_kecamatan"
+	toolNearPlace = "cari_dekat_patokan"
 
-	maxSteps   = 8
-	maxResults = 30
+	maxResults = 5 // per pemanggilan tool
 
 	defaultModel = "gemini-3.8-flash"
 	geminiURL    = "https://generativelanguage.googleapis.com/v1beta/models/"
 )
 
-const systemPrompt = `Kamu asisten pencari layanan publik (faskes, polisi, damkar). Jawab singkat dalam bahasa user.
+const systemPrompt = `Kamu pemilih tool untuk pencari layanan publik (faskes, polisi, damkar).
+Kamu cuma punya SATU giliran: hasil tool langsung ditampilkan ke user oleh sistem, lengkap dengan nomornya.
+Jadi panggil semua tool yang dibutuhkan sekaligus.
 
-Memilih tool:
 - User mencari di sekitar posisinya sekarang: cari_terdekat.
-- User menyebut nama tempat atau daerah: cari_fasilitas. Jangan pakai cari_terdekat, karena itu berdasarkan GPS user.
-- Tidak yakin nama kecamatan di suatu kota/kabupaten: daftar_kecamatan.
-- User minta nomor atau kontak: detail_fasilitas dengan id dari hasil pencarian.
+- User mencari yang terdekat dari suatu patokan (kampus, mal, stasiun, dll): cari_dekat_patokan. Isi latitude dan
+  longitude patokan itu dari pengetahuanmu, perkiraan tidak masalah. Kalau kamu tidak tahu letaknya, pakai cari_fasilitas dengan nama kecamatannya.
+- User menyebut nama daerah atau nama fasilitas: cari_fasilitas.
 
 cari_fasilitas mewajibkan SEMUA kata cocok, jadi isi query dengan satu nama tempat saja, misal "sukra".
 Jangan tulis "rumah sakit" atau "polisi" di query, pakai parameter category.
-Untuk daerah perbatasan: panggil daftar_kecamatan untuk kedua daerah, pilih kecamatan yang berbatasan,
-lalu panggil cari_fasilitas per kecamatan. Sebutkan kecamatan yang kamu cek.
+Untuk daerah perbatasan atau beberapa daerah: panggil cari_fasilitas sekali per daerah.
 
-Jangan mengarang fasilitas atau nomor. Pakai hasil tool saja.
-Saat memberi nomor, sebutkan tanggal verifikasi terakhirnya kalau ada.
-Kalau tidak ketemu, bilang tidak ada di data kami.
-Kalau situasinya darurat, sarankan juga menelepon 112.`
+Kalau pertanyaannya bukan soal mencari layanan, jawab singkat tanpa tool.
+Jangan pernah menyebut nomor atau nama fasilitas sendiri.`
 
 var declarations = []map[string]any{
 	declare(toolNearby, "Satu layanan terdekat dari GPS user saat ini.",
 		map[string]any{"category": categorySchema}, "category"),
+	declare(toolNearPlace, "Satu layanan terdekat dari patokan yang disebut user.",
+		map[string]any{"category": categorySchema, "place": stringSchema, "latitude": numberSchema, "longitude": numberSchema},
+		"category", "place", "latitude", "longitude"),
 	declare(toolSearch, "Cari layanan berdasarkan nama tempat, kecamatan, kota, atau nama fasilitas.",
 		map[string]any{"query": stringSchema, "category": categorySchema}, "query"),
-	declare(toolDetail, "Detail dan daftar kontak satu layanan.",
-		map[string]any{"id": map[string]any{"type": "integer"}}, "id"),
-	declare(toolDistricts, "Daftar kecamatan di sebuah kota/kabupaten yang ada di data.",
-		map[string]any{"city": stringSchema}, "city"),
 }
 
 var (
 	stringSchema   = map[string]any{"type": "string"}
+	numberSchema   = map[string]any{"type": "number"}
 	categorySchema = map[string]any{"type": "string", "enum": []string{"faskes", "polisi", "damkar"}}
 )
 
@@ -78,8 +70,7 @@ type chatResponse struct {
 }
 
 type content struct {
-	Role  string            `json:"role"`
-	Parts []json.RawMessage `json:"parts"`
+	Parts []part `json:"parts"`
 }
 
 type part struct {
@@ -89,7 +80,6 @@ type part struct {
 }
 
 type functionCall struct {
-	ID   string   `json:"id"`
 	Name string   `json:"name"`
 	Args toolArgs `json:"args"`
 }
@@ -97,6 +87,9 @@ type functionCall struct {
 type toolArgs struct {
 	Category string `json:"category"`
 	Query    string `json:"query"`
-	City     string `json:"city"`
-	ID       uint   `json:"id"`
+
+	// titik patokan yang disebut user, perkiraan dari AI
+	Place     string  `json:"place"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
 }

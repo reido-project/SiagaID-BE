@@ -2,20 +2,21 @@ package assistant
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"math"
 	"strings"
 
 	"api/modules/facilities"
+
+	"gitlab.com/Norvet/nvterr"
+	"gitlab.com/Norvet/nvtlog"
 )
 
 type facilityFinder interface {
 	Search(query string) ([]facilities.Facility, error)
 	Nearby(category string, latitude, longitude float64) (*facilities.Facility, error)
 	Detail(id uint) (*facilities.Facility, []facilities.Contact, error)
-	Districts(city string) ([]string, error)
 }
 
 type service struct {
@@ -28,96 +29,85 @@ func newService(repo *repository, finder facilityFinder) *service {
 }
 
 func (s *service) chat(ctx context.Context, req *chatRequest) (*chatResponse, error) {
-	first, err := json.Marshal(map[string]string{"text": req.Message})
+	reply, err := s.repo.generate(ctx, req.Message)
 	if err != nil {
 		return nil, err
 	}
 
-	history := []content{{Role: "user", Parts: []json.RawMessage{first}}}
+	var text strings.Builder
 	var found []facilities.Facility
 	seen := map[uint]bool{}
+	searched := false
+	var notes strings.Builder
+	total := 0
 
-	for range maxSteps {
-		reply, err := s.repo.generate(ctx, history)
-		if err != nil {
+	for _, p := range reply.Parts {
+		call := p.FunctionCall
+		if call == nil {
+			if !p.Thought {
+				text.WriteString(p.Text)
+			}
+			continue
+		}
+
+		searched = true
+		nvtlog.Info(nil, fmt.Errorf("assistant: calling tool %s with arguments %+v", call.Name, call.Args))
+		if a := &call.Args; call.Name == toolNearPlace {
+			// tanpa koordinat yang masuk akal, jangan diam-diam pakai GPS user
+			if a.Latitude == 0 || a.Longitude == 0 || math.Abs(a.Latitude) > 90 || math.Abs(a.Longitude) > 180 {
+				return &chatResponse{Success: true, Message: "Saya tidak tahu letak " + a.Place + ". Sebutkan nama kecamatannya."}, nil
+			}
+			if _, err := fmt.Fprintf(&notes, "Jarak dihitung dari perkiraan titik %s.\n", a.Place); err != nil {
+				return nil, err
+			}
+		}
+		list, count, err := s.run(call, *req.Latitude, *req.Longitude)
+		if err != nil && !errors.Is(err, nvterr.ErrNotFound) {
 			return nil, err
 		}
-
-		var text strings.Builder
-		var results []json.RawMessage
-
-		for _, raw := range reply.Parts {
-			var p part
-			if err := json.Unmarshal(raw, &p); err != nil {
-				return nil, err
+		total += count
+		for _, f := range list {
+			if !seen[f.ID] {
+				seen[f.ID] = true
+				found = append(found, f)
 			}
-
-			call := p.FunctionCall
-			if call == nil {
-				if !p.Thought {
-					text.WriteString(p.Text)
-				}
-				continue
-			}
-
-			output := map[string]any{}
-			result, list, err := s.run(call, *req.Latitude, *req.Longitude)
-			if err != nil {
-				// detail error cukup di log, jangan sampai bocor ke user lewat AI
-				log.Printf("assistant: tool %s: %v", call.Name, err)
-				output["error"] = "data tidak ditemukan atau gagal diambil"
-			} else {
-				output["result"] = result
-			}
-			for _, f := range list {
-				if !seen[f.ID] {
-					seen[f.ID] = true
-					found = append(found, f)
-				}
-			}
-
-			functionResponse := map[string]any{"name": call.Name, "response": output}
-			if call.ID != "" {
-				functionResponse["id"] = call.ID
-			}
-			data, err := json.Marshal(map[string]any{"functionResponse": functionResponse})
-			if err != nil {
-				return nil, err
-			}
-			results = append(results, data)
 		}
-
-		if len(results) == 0 {
-			return &chatResponse{Success: true, Message: text.String(), Facilities: found}, nil
-		}
-
-		// balasan model dikirim balik utuh, termasuk thoughtSignature
-		history = append(history, reply, content{Role: "user", Parts: results})
 	}
 
-	return nil, errors.New("assistant: terlalu banyak pemanggilan tool")
+	if !searched {
+		return &chatResponse{Success: true, Message: text.String()}, nil
+	}
+
+	message, err := s.answer(found, total, notes.String())
+	if err != nil {
+		return nil, err
+	}
+
+	return &chatResponse{Success: true, Message: message, Facilities: found}, nil
 }
 
-// run mengembalikan hasil untuk AI dan daftar fasilitas untuk response.
-func (s *service) run(call *functionCall, latitude, longitude float64) (any, []facilities.Facility, error) {
+func (s *service) run(call *functionCall, latitude, longitude float64) ([]facilities.Facility, int, error) {
 	args := call.Args
 
 	switch call.Name {
-	case toolNearby:
+	case toolNearby, toolNearPlace:
+		if call.Name == toolNearPlace {
+			latitude, longitude = args.Latitude, args.Longitude
+		}
 		facility, err := s.finder.Nearby(strings.ToLower(args.Category), latitude, longitude)
 		if err != nil {
-			return nil, nil, err
+			return nil, 0, err
 		}
-		return facility, []facilities.Facility{*facility}, nil
+		return []facilities.Facility{*facility}, 1, nil
 
 	case toolSearch:
 		// query kosong akan mengembalikan seluruh isi tabel
 		if strings.TrimSpace(args.Query) == "" {
-			return nil, nil, errors.New("query kosong")
+			return nil, 0, nil
 		}
 		all, err := s.finder.Search(args.Query)
 		if err != nil {
-			return nil, nil, err
+			return nil, 0, err
 		}
 		var list []facilities.Facility
 		for _, f := range all {
@@ -125,24 +115,70 @@ func (s *service) run(call *functionCall, latitude, longitude float64) (any, []f
 				list = append(list, f)
 			}
 		}
-		total := len(list)
-		list = list[:min(total, maxResults)]
-		return map[string]any{"data": list, "total": total}, list, nil
-
-	case toolDetail:
-		facility, contacts, err := s.finder.Detail(args.ID)
-		if err != nil {
-			return nil, nil, err
-		}
-		return map[string]any{"facility": facility, "contact": contacts}, []facilities.Facility{*facility}, nil
-
-	case toolDistricts:
-		if strings.TrimSpace(args.City) == "" {
-			return nil, nil, errors.New("city kosong")
-		}
-		names, err := s.finder.Districts(args.City)
-		return names, nil, err
+		return list[:min(len(list), maxResults)], len(list), nil
 	}
 
-	return nil, nil, fmt.Errorf("tool tidak dikenal: %s", call.Name)
+	nvtlog.Warn(nil, fmt.Errorf("assistant: unknown tool: %s", call.Name))
+	return nil, 0, nil
+}
+
+func (s *service) answer(found []facilities.Facility, total int, notes string) (string, error) {
+	if len(found) == 0 {
+		return "Maaf, layanan tersebut belum ada di data kami.\n\nDalam keadaan darurat, hubungi 112.", nil
+	}
+
+	var b strings.Builder
+	b.WriteString("Berikut layanan yang ditemukan:\n\n")
+	for i, f := range found {
+		_, contacts, err := s.finder.Detail(f.ID)
+		if err != nil {
+			return "", err
+		}
+
+		if len(found) > 1 {
+			if _, err := fmt.Fprintf(&b, "%d. ", i+1); err != nil {
+				return "", err
+			}
+		}
+		b.WriteString(f.Name + "\n")
+		if f.DistanceKm != nil {
+			km := strings.Replace(fmt.Sprintf("%.2f", *f.DistanceKm), ".", ",", 1)
+			b.WriteString("Jarak: " + km + " km\n")
+		}
+		if len(contacts) == 0 {
+			b.WriteString("Nomor kontak belum tersedia\n")
+		}
+		for _, c := range contacts {
+			if _, err := fmt.Fprintf(&b, "%s: %s (%s", c.Type, localNumber(c.Contact), c.Price); err != nil {
+				return "", err
+			}
+			if c.LastVerified != nil {
+				if _, err := fmt.Fprintf(&b, ", diverifikasi %s", c.LastVerified.Format("02-01-2006")); err != nil {
+					return "", err
+				}
+			}
+			b.WriteString(")\n")
+		}
+		b.WriteString("\n")
+	}
+
+	if total > len(found) {
+		if _, err := fmt.Fprintf(&b, "Menampilkan %d dari %d hasil. Sebutkan kecamatan atau nama yang lebih spesifik.\n", len(found), total); err != nil {
+			return "", err
+		}
+	}
+	if notes != "" {
+		b.WriteString(notes + "\n")
+	}
+	b.WriteString("Dalam keadaan darurat, hubungi 112.")
+
+	return b.String(), nil
+}
+
+// localNumber restores the leading 0 that mobile numbers lose when stored as numbers.
+func localNumber(contact string) string {
+	if strings.HasPrefix(contact, "8") && len(contact) >= 10 {
+		return "0" + contact
+	}
+	return contact
 }

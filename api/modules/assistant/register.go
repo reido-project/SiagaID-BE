@@ -2,7 +2,7 @@ package assistant
 
 import (
 	"cmp"
-	"log"
+	"errors"
 	"net/http"
 	"os"
 	"strconv"
@@ -13,12 +13,13 @@ import (
 	"github.com/doug-martin/goqu/v9"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/limiter"
+	"gitlab.com/Norvet/nvtlog"
 )
 
 func Register(app *fiber.App, db *goqu.Database) {
 	apiKey := os.Getenv("GEMINI_API_KEY")
 	if apiKey == "" {
-		log.Println("assistant: GEMINI_API_KEY kosong")
+		nvtlog.Warn(nil, errors.New("assistant: GEMINI_API_KEY is not set"))
 	}
 	model := cmp.Or(os.Getenv("GEMINI_MODEL"), defaultModel)
 	timeout := time.Duration(envInt("GEMINI_TIMEOUT_SECONDS", 30)) * time.Second

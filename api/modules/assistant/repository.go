@@ -20,13 +20,13 @@ func newRepository(url, apiKey string, client *http.Client) *repository {
 	return &repository{url: url, apiKey: apiKey, client: client}
 }
 
-func (r *repository) generate(ctx context.Context, history []content) (content, error) {
+func (r *repository) generate(ctx context.Context, message string) (content, error) {
 	var none content
 
 	body, err := json.Marshal(map[string]any{
 		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": systemPrompt}}},
 		"tools":             []map[string]any{{"functionDeclarations": declarations}},
-		"contents":          history,
+		"contents":          []map[string]any{{"role": "user", "parts": []map[string]string{{"text": message}}}},
 	})
 	if err != nil {
 		return none, err
@@ -59,7 +59,7 @@ func (r *repository) generate(ctx context.Context, history []content) (content, 
 		return none, err
 	}
 	if len(out.Candidates) == 0 || len(out.Candidates[0].Content.Parts) == 0 {
-		return none, errors.New("gemini tidak memberi jawaban")
+		return none, errors.New("gemini returned no answer")
 	}
 
 	return out.Candidates[0].Content, nil

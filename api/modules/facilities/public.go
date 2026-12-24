@@ -41,27 +41,3 @@ func (a *API) Detail(id uint) (*Facility, []Contact, error) {
 
 	return &response.Facility, response.Contact, nil
 }
-
-func (a *API) Districts(city string) ([]string, error) {
-	return a.service.repo.findDistrictNames("%" + escapeLike(city) + "%")
-}
-
-func (r *repository) findDistrictNames(cityPattern string) ([]string, error) {
-	names := []string{}
-	err := r.db.
-		From(goqu.T(districtsTable).As("d")).
-		Join(
-			goqu.T(citiesTable).As("c"),
-			goqu.On(goqu.I("d."+districtCityIDCol).Eq(goqu.I("c."+idCol))),
-		).
-		Select(goqu.I("d." + nameCol)).
-		Where(goqu.L("? ILIKE ? ESCAPE '!'", goqu.I("c."+nameCol), cityPattern)).
-		Order(goqu.I("d." + nameCol).Asc()).
-		Prepared(true).
-		ScanVals(&names)
-	if err != nil {
-		return nil, err
-	}
-
-	return names, nil
-}
