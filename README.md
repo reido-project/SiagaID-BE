@@ -119,15 +119,3 @@ Server memakai `PORT`, lalu `APP_PORT`, dan jika keduanya kosong memakai port `8
 | POST   | `/assistant/chat`    | Interaksi dengan assistant Gemini |
 
 Detail parameter request dan format response mengikuti implementasi handler di `api/modules/`.
-
-## Mode Diagnostik
-
-API menerima flag `-D` untuk mode diagnostik. Saat aktif, daftar route akan ditulis ke `routes.txt` pada direktori kerja proses.
-
-```bash
-go run . -D
-```
-
-## Lisensi dan Penggunaan Dependensi
-
-Project menggunakan library pihak ketiga yang tercatat di `api/go.mod` dan `external/nodejs/package.json`. Periksa lisensi masing-masing dependensi sebelum distribusi. Jangan menyalin karya atau source code peserta lain. Pastikan source code yang dipublikasikan sesuai dengan aplikasi yang dipresentasikan dan dapat dipertanggungjawabkan oleh tim.
