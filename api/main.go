@@ -27,9 +27,6 @@ func main() {
 	app := fiber.New(fiber.Config{
 		AppName: fmt.Sprintf("%s v%s", os.Getenv("APP_NAME"), os.Getenv("APP_VERSION")),
 	})
-	app.Get("/healthz", func(c fiber.Ctx) error {
-		return c.SendStatus(fiber.StatusOK)
-	})
 
 	// Initialize Norvet libraries
 	diagnostic, err := initNorvet()

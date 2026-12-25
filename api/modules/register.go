@@ -2,7 +2,6 @@ package modules
 
 import (
 	"api/modules/assistant"
-	"api/modules/auth"
 	"api/modules/facilities"
 
 	"github.com/doug-martin/goqu/v9"
