@@ -37,7 +37,7 @@ Backend API untuk SiagaID, layanan pencarian fasilitas darurat (pemadam kebakara
 1. Clone repository dan masuk ke direktori project:
 
    ```bash
-   git clone <URL_REPOSITORY>
+   git clone https://github.com/reido-project/SiagaID-BE
    cd SiagaID-BE
    ```
 
