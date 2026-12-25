@@ -3,6 +3,7 @@ package main
 import (
 	"api/modules"
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -18,13 +19,16 @@ import (
 
 func main() {
 	// Load .env
-	if err := godotenv.Load("../.env"); err != nil {
-		log.Fatalf("Fatal: .env file not found. Please copy .env.example to .env\nGuide/Template: https://github.com/reido-project/Norvet\nDetails: %v", err)
+	if err := godotenv.Load("../.env"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Fatalf("Failed to load ../.env: %v", err)
 	}
 
 	// Initialize Fiber App
 	app := fiber.New(fiber.Config{
 		AppName: fmt.Sprintf("%s v%s", os.Getenv("APP_NAME"), os.Getenv("APP_VERSION")),
+	})
+	app.Get("/healthz", func(c fiber.Ctx) error {
+		return c.SendStatus(fiber.StatusOK)
 	})
 
 	// Initialize Norvet libraries
@@ -60,8 +64,11 @@ func main() {
 	}
 
 	// Run The Server
-	port := os.Getenv("APP_PORT")
+	port := os.Getenv("PORT")
 
+	if port == "" {
+		port = os.Getenv("APP_PORT")
+	}
 	if port == "" {
 		port = "8080"
 	}
