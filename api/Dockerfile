@@ -1,6 +1,8 @@
-FROM golang:1.27.5-alpine3.23 AS build
+FROM golang:1.27.5-trixie AS build
 
-RUN apk add --no-cache build-base
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -8,11 +10,13 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=1 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/siagaid-api .
 
-FROM alpine:3.23
+FROM debian:trixie-slim
 
-RUN apk add --no-cache ca-certificates libgcc tzdata \
-    && addgroup -S app \
-    && adduser -S -G app app \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libgcc-s1 tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app \
+    && useradd --system --gid app --home-dir /app app \
     && mkdir -p /app/logs/api \
     && chown -R app:app /app
 
